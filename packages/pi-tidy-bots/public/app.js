@@ -736,7 +736,7 @@ function selectBot(name) {
   if (presence) presence.hidden = !(bot?.online && bot?.active);
   document.body.classList.remove("drawer-open");
   const input = $id("composer-input");
-  if (input) {
+  if (input instanceof HTMLTextAreaElement) {
     input.placeholder = `Message ${name}`;
     input.setAttribute("aria-label", `Message ${name}`);
   }
@@ -985,12 +985,14 @@ composerInput.addEventListener("input", autoGrow);
 composerInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
-    document.getElementById("composer").requestSubmit();
+    const form = document.getElementById("composer");
+    if (form instanceof HTMLFormElement) form.requestSubmit();
   }
 });
 
 document.getElementById("composer").addEventListener("submit", (event) => {
   event.preventDefault();
+  if (!(composerInput instanceof HTMLTextAreaElement)) return;
   const text = composerInput.value.trim();
   if (!state.selected) return;
   if (text === "/new") {
@@ -1047,7 +1049,7 @@ let pendingImageUrl = null; // object URL for the confirmation chip thumb
 // and no stale selection survives a Safari bfcache restore.
 function resetAttachmentInput() {
   const input = document.getElementById("composer-image");
-  if (input) input.value = "";
+  if (input instanceof HTMLInputElement) input.value = "";
 }
 
 function clearPendingImage() {
@@ -1099,16 +1101,20 @@ function updateAttachmentChip(file) {
   pendingImageUrl = URL.createObjectURL(file);
   const thumbEl = chip.querySelector(".composer-attach-thumb");
   // Unrenderable images (e.g. iOS HEIC) must not show an empty box.
-  thumbEl.onerror = () => {
-    thumbEl.hidden = true;
-  };
-  thumbEl.onload = () => {
-    thumbEl.hidden = false;
-  };
-  thumbEl.src = pendingImageUrl;
+  if (thumbEl instanceof HTMLImageElement) {
+    thumbEl.onerror = () => {
+      thumbEl.hidden = true;
+    };
+    thumbEl.onload = () => {
+      thumbEl.hidden = false;
+    };
+    thumbEl.src = pendingImageUrl;
+  }
   const name = chip.querySelector(".composer-attach-name");
-  name.textContent = file.name;
-  name.title = file.name;
+  if (name instanceof HTMLElement) {
+    name.textContent = file.name;
+    name.title = file.name;
+  }
   chip.querySelector(".composer-attach-size").textContent = `${Math.max(
     1,
     Math.round(file.size / 1024)
@@ -1116,10 +1122,27 @@ function updateAttachmentChip(file) {
   chip.hidden = false;
   document.getElementById("composer-attach").classList.add("has-image");
 }
+
+function bindAttachmentChip(chip) {
+  chip
+    .querySelector(".composer-attach-remove")
+    ?.addEventListener("click", () => clearPendingImage());
+}
+
+const initialAttachmentChip = document.getElementById("composer-attachment");
+if (initialAttachmentChip) bindAttachmentChip(initialAttachmentChip);
+
+document.getElementById("composer-attach")?.addEventListener("click", () => {
+  document.getElementById("composer-image")?.click();
+});
+
 document
   .getElementById("composer-image")
   .addEventListener("change", (event) => {
-    const file = event.target.files?.[0];
+    const file =
+      event.target instanceof HTMLInputElement
+        ? event.target.files?.[0]
+        : undefined;
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {

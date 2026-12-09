@@ -1,5 +1,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container } from "@earendil-works/pi-tui";
+import {
+  callRenderInfo,
+  findTheme,
+  resultRenderInfo,
+  withBackground,
+} from "./vendor/pi-tidy-core/render-bridge.js";
 import { Type } from "typebox";
 import {
   HindsightBankResolver,
@@ -65,9 +71,10 @@ const reasoningParameter = () =>
   });
 
 function resultRenderer(operation: "recall" | "retain" | "reflect") {
-  return (result: any, options: any, theme: any, context: any) => {
-    if (options?.isPartial) return new Container();
-    const isError = context?.isError ?? result?.isError ?? false;
+  return (result: any, options: any, third: any, fourth: any) => {
+    const info = resultRenderInfo(result, options, fourth);
+    if (info.isPartial) return new Container();
+    const isError = info.isError ?? false;
     const error = [
       result?.content?.find?.((part: any) => part?.type === "text")?.text,
       result?.error,
@@ -83,31 +90,35 @@ function resultRenderer(operation: "recall" | "retain" | "reflect") {
         : {}),
       ...(isError && error ? { error } : {}),
     };
+    const paint = findTheme(third, options, fourth);
     return new MemoryToolComponent(
       operation,
-      context?.args ?? {},
+      info.args,
       details,
-      options?.expanded ?? false,
+      info.expanded,
       false,
       isError,
-      (value) => theme.bg(isError ? "toolErrorBg" : "toolSuccessBg", value)
+      (value) =>
+        withBackground(paint, isError ? "toolErrorBg" : "toolSuccessBg", value)
     );
   };
 }
 
 function callRenderer(operation: "recall" | "retain" | "reflect") {
-  return (args: Record<string, unknown>, theme: any, context: any) =>
-    context?.isPartial
-      ? new MemoryToolComponent(
-          operation,
-          args,
-          undefined,
-          false,
-          true,
-          false,
-          (value) => theme.bg("toolPendingBg", value)
-        )
-      : new Container();
+  return (args: Record<string, unknown>, second: any, third: any) => {
+    const info = callRenderInfo(args, second, third);
+    if (!info.isPartial) return new Container();
+    const paint = findTheme(second, third);
+    return new MemoryToolComponent(
+      operation,
+      info.args,
+      undefined,
+      false,
+      true,
+      false,
+      (value) => withBackground(paint, "toolPendingBg", value)
+    );
+  };
 }
 
 export interface MemoryExtensionDependencies

@@ -5,7 +5,8 @@
   "type": "module",
   "main": "index.ts",
   "files": [
-    "index.ts"
+    "index.ts",
+    "render-bridge.ts"
   ],
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",

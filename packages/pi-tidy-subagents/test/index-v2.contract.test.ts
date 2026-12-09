@@ -141,7 +141,10 @@ test("registers the exact extension, lifecycle, command, and tool contracts", ()
     registered.events.map((event) => event.name),
     ["session_start", "session_shutdown"]
   );
-  assert.deepEqual([...registered.commands.keys()], ["tidy-subagents-routing", "subagents"]);
+  assert.deepEqual(
+    [...registered.commands.keys()],
+    ["tidy-subagents-routing", "subagents"]
+  );
   const command = registered.commands.get("tidy-subagents-routing");
   assert.equal(
     command.description,
@@ -231,8 +234,12 @@ test("publishes the exact schema and validation boundary", () => {
               description: THINKING_FIELD_DESCRIPTION,
             },
             execution: {
-              anyOf: ["foreground", "background"].map((value) => ({ type: "string", const: value })),
-              description: "Ownership mode. Omit for synchronous foreground execution; background returns after durable registration.",
+              anyOf: ["foreground", "background"].map((value) => ({
+                type: "string",
+                const: value,
+              })),
+              description:
+                "Ownership mode. Omit for synchronous foreground execution; background returns after durable registration.",
             },
           },
         },
@@ -667,7 +674,9 @@ test("session shutdown cancels active work, clears ownership, and rejects later 
       context(root)
     );
     await waitUntil(() => latest?.children[0].status === "running");
-    registered.events.find((event) => event.name === "session_shutdown")!.handler();
+    registered.events
+      .find((event) => event.name === "session_shutdown")!
+      .handler();
     const stopped = await pending;
     assert.deepEqual(
       {
@@ -776,5 +785,24 @@ test("render call and result select exact shell, expansion, and lifecycle backgr
       .renderResult({}, { expanded: false, isPartial: false }, theme)
       .render(80),
     []
+  );
+  const boom = {
+    bg() {
+      throw new Error("theme exploded");
+    },
+  };
+  assert.doesNotThrow(() =>
+    tool
+      .renderResult({ details }, { expanded: false, isPartial: false }, boom)
+      .render(80)
+  );
+  assert.doesNotThrow(() =>
+    tool
+      .renderResult(
+        { details },
+        { expanded: false, isPartial: false },
+        undefined
+      )
+      .render(80)
   );
 });

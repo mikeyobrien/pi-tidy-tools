@@ -17,6 +17,7 @@ import {
 import { buildEnvelope } from "./envelope.js";
 import { buildMixedEnvelope, publicChild, SessionCoordinator } from "./coordinator.js";
 import { ControlSnapshotComponent, ToolSnapshotComponent } from "./render.js";
+import { callRenderInfo, findTheme, resultRenderInfo, withBackground } from "./vendor/pi-tidy-core/render-bridge.js";
 import { resolveBatchRuntime, wrapPiRegistry, type ModelAuthRegistry } from "./runtime.js";
 import { concurrencyCap, Scheduler } from "./scheduler.js";
 import { createRunStore } from "./store.js";
@@ -394,8 +395,9 @@ export default function extension(pi: ExtensionAPI): void {
   renderResult: (result, options, theme) => {
    const details = result.details as RunDetails | undefined;
    const hasFailure = details?.children.some((child) => child.ownership !== "background" && ["failed", "cancelled", "not-started"].includes(child.status)) ?? false;
-   const background = options.isPartial ? "toolPendingBg" : hasFailure ? "toolErrorBg" : "toolSuccessBg";
-   return new ToolSnapshotComponent(details, options.expanded, (text) => theme.bg(background, text));
+   const background = options?.isPartial ? "toolPendingBg" : hasFailure ? "toolErrorBg" : "toolSuccessBg";
+   const paint = findTheme(theme, options);
+   return new ToolSnapshotComponent(details, options?.expanded, (text) => withBackground(paint, background, text));
   },
  });
 
@@ -409,19 +411,24 @@ export default function extension(pi: ExtensionAPI): void {
    validateControlInput(params);
    return coordinator.control(params.action, params.target, params.message, params.delivery, "agent", parentBatchKey(ctx));
   },
-  renderCall: (args, theme, context) => context?.isPartial
-   ? new ControlSnapshotComponent(args, undefined, false, true, false, (text) => theme.bg("toolPendingBg", text))
-   : new Container(),
-  renderResult: (result, options, theme, context) => {
-   if (options.isPartial) return new Container();
-   const isError = context?.isError ?? (result as any)?.isError ?? false;
+  renderCall: (args, second, third) => {
+   const info = callRenderInfo(args, second, third);
+   if (!info.isPartial) return new Container();
+   const paint = findTheme(second, third);
+   return new ControlSnapshotComponent(info.args, undefined, false, true, false, (text) => withBackground(paint, "toolPendingBg", text));
+  },
+  renderResult: (result, options, third, fourth) => {
+   const info = resultRenderInfo(result, options, fourth);
+   if (info.isPartial) return new Container();
+   const isError = info.isError ?? false;
+   const paint = findTheme(third, options, fourth);
    return new ControlSnapshotComponent(
-    context?.args ?? {},
+    info.args,
     result as any,
-    options.expanded,
+    info.expanded,
     false,
     isError,
-    (text) => theme.bg(isError ? "toolErrorBg" : "toolSuccessBg", text),
+    (text) => withBackground(paint, isError ? "toolErrorBg" : "toolSuccessBg", text),
    );
   },
  });

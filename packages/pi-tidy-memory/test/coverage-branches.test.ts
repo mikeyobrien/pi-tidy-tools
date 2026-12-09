@@ -255,6 +255,43 @@ test("extension renderers cover pending settled and error shells", () => {
       .render(80)[0]
       .includes("toolErrorBg")
   );
+  const ompLive = recall
+    .renderCall(
+      { query: "auth flow", reasoning: "check prior auth decision" },
+      { isPartial: true },
+      theme
+    )
+    .render(80)
+    .join("\n");
+  assert.match(ompLive, /check prior auth decision/);
+  const ompSettled = recall
+    .renderResult(
+      { details: { operation: "recall", memories: [] } },
+      { expanded: false, isPartial: false },
+      theme,
+      { query: "auth flow", reasoning: "check prior auth decision" }
+    )
+    .render(80)
+    .join("\n");
+  assert.match(ompSettled, /check prior auth decision/);
+  const boom = {
+    bg() {
+      throw new Error("theme exploded");
+    },
+  };
+  assert.doesNotThrow(() =>
+    recall
+      .renderResult(
+        { details: { operation: "recall", memories: [] } },
+        { expanded: false, isPartial: false },
+        boom,
+        { args: { query: "q" } }
+      )
+      .render(80)
+  );
+  assert.doesNotThrow(() =>
+    recall.renderCall({ query: "q" }, { isPartial: true }, undefined).render(80)
+  );
 });
 
 test("extension active diagnostics and lifecycle failures warn once", async () => {

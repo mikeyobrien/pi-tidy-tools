@@ -203,8 +203,14 @@ test("registers background launch, control, management, stamp, and shortcut cont
   assert.equal(host.tools.get("subagent").executionMode, "parallel");
   assert.equal(host.tools.get("subagent_control").executionMode, "parallel");
   assert.equal(host.tools.get("subagent_control").renderShell, "self");
-  assert.equal(typeof host.tools.get("subagent_control").renderCall, "function");
-  assert.equal(typeof host.tools.get("subagent_control").renderResult, "function");
+  assert.equal(
+    typeof host.tools.get("subagent_control").renderCall,
+    "function"
+  );
+  assert.equal(
+    typeof host.tools.get("subagent_control").renderResult,
+    "function"
+  );
   assert.deepEqual(
     [...host.commands.keys()],
     ["tidy-subagents-routing", "subagents"]
@@ -264,7 +270,10 @@ test("control tool renders pending, settled, expanded, and error states without 
     "● 🤖 control inspect run:child-001 → running".padEnd(100),
   ]);
   assert.deepEqual([...new Set(backgrounds)], ["toolPendingBg"]);
-  assert.deepEqual(tool.renderCall(args, theme, { isPartial: false }).render(100), []);
+  assert.deepEqual(
+    tool.renderCall(args, theme, { isPartial: false }).render(100),
+    []
+  );
 
   backgrounds.length = 0;
   const state: any = {
@@ -345,6 +354,41 @@ test("control tool renders pending, settled, expanded, and error states without 
     "🤖 control inspect run:child-001 → No eligible subagent found",
   ]);
   assert.deepEqual([...new Set(backgrounds)], ["toolErrorBg"]);
+
+  const ompPending = tool
+    .renderCall(args, { isPartial: true }, theme)
+    .render(100)
+    .map((line: string) =>
+      line.replace(/\x1b\[[0-9;]*m/g, "").replace(/\[toolPendingBg\]/g, "")
+    );
+  assert.deepEqual(ompPending, [
+    "● 🤖 control inspect run:child-001 → running".padEnd(100),
+  ]);
+  const ompSettled = tool
+    .renderResult(result, { expanded: false, isPartial: false }, theme, args)
+    .render(100)
+    .map((line: string) =>
+      line
+        .replace(/\x1b\[[0-9;]*m/g, "")
+        .replace(/\[toolSuccessBg\]/g, "")
+        .trimEnd()
+    );
+  assert.deepEqual(ompSettled, [
+    "🤖 control inspect worker → completed/foreground · delivery none",
+  ]);
+  const boom = {
+    bg() {
+      throw new Error("theme exploded");
+    },
+  };
+  assert.doesNotThrow(() =>
+    tool.renderCall(args, { isPartial: true }, undefined).render(100)
+  );
+  assert.doesNotThrow(() =>
+    tool
+      .renderResult(result, { expanded: false, isPartial: false }, boom, args)
+      .render(100)
+  );
 });
 
 test("control validation rejects missing and action-irrelevant fields", async () =>

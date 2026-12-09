@@ -10,11 +10,14 @@ import { tmpdir } from "node:os";
 import { join, normalize, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { auditWorkspaceTarball } from "./pack-audit.mjs";
 
 const require = createRequire(import.meta.url);
-const ts = require("typescript");
-
 const root = new URL("..", import.meta.url).pathname;
+const canonicalCore = readFileSync(
+  join(root, "packages", "pi-tidy-core", "index.ts"),
+  "utf8"
+);
 const temp = mkdtempSync(join(tmpdir(), "pi-tidy-pack-"));
 const packages = [
   { name: "@mobrienv/pi-tidy-tools", dir: "packages/pi-tidy-tools" },
@@ -182,69 +185,18 @@ try {
         encoding: "utf8",
       })
     );
-    if (name === "@mobrienv/pi-tidy-tools") {
-      const declared = new Set([
-        ...Object.keys(manifest.dependencies ?? {}),
-        ...Object.keys(manifest.peerDependencies ?? {}),
-      ]);
-      for (const file of packed[0].files.filter((file) =>
-        file.path.endsWith(".ts")
-      )) {
-        const source = execFileSync(
-          "tar",
-          ["-xOzf", tarball, `package/${file.path}`],
-          { encoding: "utf8" }
-        );
-        const tree = ts.createSourceFile(
-          file.path,
-          source,
-          ts.ScriptTarget.Latest,
-          true
-        );
-        const checkImport = (specifier) => {
-          if (
-            !specifier ||
-            specifier.startsWith(".") ||
-            specifier.startsWith("node:")
-          )
-            return;
-          const packageName = specifier.startsWith("@")
-            ? specifier.split("/").slice(0, 2).join("/")
-            : specifier.split("/")[0];
-          if (!declared.has(packageName))
-            throw new Error(
-              `${name} runtime import ${packageName} in ${file.path} is not declared`
-            );
-        };
-        const visit = (node) => {
-          if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) {
-            const clause = node.importClause;
-            const bindings = clause?.namedBindings;
-            const onlyTypes =
-              !clause?.name &&
-              bindings &&
-              ts.isNamedImports(bindings) &&
-              bindings.elements.length > 0 &&
-              bindings.elements.every((element) => element.isTypeOnly);
-            if (!onlyTypes) checkImport(node.moduleSpecifier.text);
-          } else if (
-            ts.isExportDeclaration(node) &&
-            !node.isTypeOnly &&
-            node.moduleSpecifier
-          ) {
-            checkImport(node.moduleSpecifier.text);
-          } else if (
-            ts.isCallExpression(node) &&
-            node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-            ts.isStringLiteral(node.arguments[0])
-          ) {
-            checkImport(node.arguments[0].text);
-          }
-          ts.forEachChild(node, visit);
-        };
-        visit(tree);
-      }
-    }
+    const readTarballFile = (filePath) =>
+      execFileSync("tar", ["-xOzf", tarball, `package/${filePath}`], {
+        encoding: "utf8",
+      });
+    auditWorkspaceTarball({
+      packageName: name,
+      workspaceDir: join(root, dir),
+      manifest,
+      packedFiles: packed[0].files.map((file) => file.path),
+      readFile: readTarballFile,
+      canonicalCore,
+    });
     if (manifest.dependencies?.["@mobrienv/pi-tidy-core"])
       throw new Error(`${name} leaked a private workspace dependency`);
     if (name === "@mobrienv/pi-tidy-tools") {
